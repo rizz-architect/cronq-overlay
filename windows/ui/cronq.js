@@ -3,6 +3,149 @@
   const $ = id => document.getElementById(id);
   let state = {app: 'home', popup: false, loading: false, url: ''};
   let toastTimer, slotFrame, pendingUrlFocus = false;
+  let overlaySnow = true;
+  try { overlaySnow = localStorage.getItem('cronq.overlaySnow') !== '0'; } catch (_) {}
+  let snowRaf = 0;
+  const snowFlakes = [];
+  const snowPuffs = [];
+  const SNOW_BINS = 28;
+  const snowBank = new Float32Array(SNOW_BINS);
+  const snowVel = new Float32Array(SNOW_BINS);
+  let snowBox = { w: 360, h: 280, floorY: 280, gradDark: null, gradLight: null };
+  function syncOverlaySnow() {
+    const on = overlaySnow && (state.appearance || 0) < 2 && !document.hidden;
+    document.documentElement.dataset.snow = overlaySnow ? '1' : '0';
+    const btn = $('snow-btn');
+    if (btn) btn.setAttribute('aria-pressed', overlaySnow ? 'true' : 'false');
+    const canvas = $('snow-canvas');
+    if (!canvas) return;
+    if (!on) {
+      if (snowRaf) { cancelAnimationFrame(snowRaf); snowRaf = 0; }
+      snowPuffs.length = 0;
+      const ctx = canvas.getContext('2d');
+      if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+      return;
+    }
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const resize = () => {
+      const r = canvas.getBoundingClientRect();
+      const w = Math.max(1, Math.floor(r.width));
+      const h = Math.max(1, Math.floor(r.height));
+      canvas.width = w;
+      canvas.height = h;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      const nav = document.querySelector('.bottom-nav');
+      const navRect = (nav && nav.offsetParent !== null) ? nav.getBoundingClientRect() : null;
+      const floorY = navRect ? Math.max(40, navRect.top - r.top) : h;
+      const gd = ctx.createLinearGradient(0, floorY - 5, 0, floorY + 2);
+      gd.addColorStop(0, 'rgba(241, 247, 255, 0.82)');
+      gd.addColorStop(0.7, 'rgba(219, 234, 254, 0.36)');
+      gd.addColorStop(1, 'rgba(191, 219, 254, 0)');
+      const gl = ctx.createLinearGradient(0, floorY - 5, 0, floorY + 2);
+      gl.addColorStop(0, 'rgba(148, 163, 184, 0.5)');
+      gl.addColorStop(1, 'rgba(148, 163, 184, 0)');
+      snowBox = { w, h, floorY, gradDark: gd, gradLight: gl };
+    };
+    if (!canvas.dataset.bound) {
+      canvas.dataset.bound = '1';
+      window.addEventListener('resize', resize);
+    }
+    if (snowRaf) { resize(); return; }
+    resize();
+    if (!snowFlakes.length) {
+      for (let i = 0; i < 22; i++) {
+        snowFlakes.push({
+          x: Math.random() * snowBox.w,
+          y: Math.random() * Math.max(60, snowBox.floorY - 12),
+          r: 0.9 + Math.random() * 1.2,
+          vy: 13 + Math.random() * 16,
+          vx: (Math.random() - 0.5) * 6,
+          phase: Math.random() * Math.PI * 2,
+          a: 0.28 + Math.random() * 0.52
+        });
+      }
+    }
+    const baseHeight = (u) => 1.8 + Math.sin(u * 10.0) * 0.9 + Math.sin(u * 21.0 + 1.0) * 0.55;
+    let last = performance.now();
+    let lastDraw = 0;
+    const tick = (now) => {
+      if (!overlaySnow || (state.appearance || 0) >= 2 || document.hidden) {
+        snowRaf = 0;
+        snowPuffs.length = 0;
+        ctx.clearRect(0, 0, snowBox.w, snowBox.h);
+        return;
+      }
+      if (now - lastDraw < 32) { snowRaf = requestAnimationFrame(tick); return; }
+      lastDraw = now;
+      const dt = Math.min(0.06, (now - last) / 1000);
+      last = now;
+      const w = snowBox.w, h = snowBox.h, floorY = snowBox.floorY;
+      ctx.clearRect(0, 0, w, h);
+      const isLight = !!(state.palette && state.palette.light);
+      ctx.fillStyle = isLight ? '#64748b' : '#ffffff';
+
+      for (let i = 0; i < SNOW_BINS; i++) {
+        snowVel[i] += (-snowBank[i] * 14 - snowVel[i] * 6) * dt;
+        snowBank[i] = Math.max(-1.5, Math.min(3.5, snowBank[i] + snowVel[i] * dt));
+      }
+      const groundAt = (x) => {
+        const u = Math.max(0, Math.min(1, x / Math.max(1, w)));
+        const idx = Math.min(SNOW_BINS - 1, Math.round(u * (SNOW_BINS - 1)));
+        return floorY - baseHeight(u) - Math.max(0, snowBank[idx]);
+      };
+
+      for (let i = 0; i < snowFlakes.length; i++) {
+        const f = snowFlakes[i];
+        f.phase += dt * 1.1;
+        f.x += (f.vx + Math.sin(f.phase) * 5) * dt;
+        f.y += f.vy * dt;
+        if (f.x > w + 4) f.x = -4;
+        else if (f.x < -4) f.x = w + 4;
+        const gy = groundAt(f.x);
+        if (f.y >= gy) {
+          const bin = Math.max(0, Math.min(SNOW_BINS - 1, Math.round((f.x / Math.max(1, w)) * (SNOW_BINS - 1))));
+          snowVel[bin] += 5.5;
+          if (snowPuffs.length < 36) {
+            for (let k = 0; k < 2; k++) {
+              snowPuffs.push({ x: f.x, y: gy, vx: (Math.random() - 0.5) * 26, vy: -(10 + Math.random() * 16), r: 0.6 + Math.random() * 0.5, life: 0.3, max: 0.3 });
+            }
+          }
+          f.y = -4 - Math.random() * 12;
+          f.x = Math.random() * w;
+        }
+        ctx.globalAlpha = f.a;
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      for (let i = snowPuffs.length - 1; i >= 0; i--) {
+        const p = snowPuffs[i];
+        p.life -= dt;
+        if (p.life <= 0) { snowPuffs[i] = snowPuffs[snowPuffs.length - 1]; snowPuffs.pop(); continue; }
+        p.vy += 80 * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        ctx.globalAlpha = 0.7 * (p.life / p.max);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = (isLight ? snowBox.gradLight : snowBox.gradDark) || 'rgba(226, 238, 255, 0.7)';
+      ctx.beginPath();
+      ctx.moveTo(0, floorY + 2);
+      for (let i = 0; i < SNOW_BINS; i++) {
+        const u = i / (SNOW_BINS - 1);
+        ctx.lineTo(u * w, floorY - baseHeight(u) - snowBank[i]);
+      }
+      ctx.lineTo(w, floorY + 2);
+      ctx.closePath();
+      ctx.fill();
+      snowRaf = requestAnimationFrame(tick);
+    };
+    snowRaf = requestAnimationFrame(tick);
+  }
   const host = window.chrome && window.chrome.webview;
   const post = (type, fields = {}) => { if (host) host.postMessage({type, ...fields}); };
   const icon = (element, name) => element.replaceChildren($(name).content.cloneNode(true));
@@ -81,6 +224,7 @@
     $('reload').setAttribute('aria-label', state.loading ? 'Stop loading' : 'Reload page');
     $('popup').hidden = !state.popup;
     if (pendingUrlFocus && state.app === 'browser') { pendingUrlFocus = false; $('url').focus(); }
+    syncOverlaySnow();
     slot();
   }
   function toast(text) {
@@ -125,6 +269,13 @@
     b.addEventListener('click', () => post('nav', {app: b.dataset.app}));
   }
   $('appearance').addEventListener('click', () => post('appearance', {mode: ((state.appearance || 0) + 1) % 4}));
+  if ($('snow-btn')) $('snow-btn').addEventListener('click', () => {
+    overlaySnow = !overlaySnow;
+    try { localStorage.setItem('cronq.overlaySnow', overlaySnow ? '1' : '0'); } catch (_) {}
+    syncOverlaySnow();
+  });
+  document.addEventListener('visibilitychange', syncOverlaySnow);
+  syncOverlaySnow();
   for (const b of document.querySelectorAll('[data-action]')) b.addEventListener('click', () => post(b.dataset.action));
   for (const b of document.querySelectorAll('[data-pill]')) b.addEventListener('click', () => post('pill', {which: b.dataset.pill}));
   for (const b of document.querySelectorAll('[data-window]')) b.addEventListener('click', () => post('window', {action: b.dataset.window}));

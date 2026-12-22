@@ -244,6 +244,8 @@ svg[stroke="#737373"], svg[stroke="#e4e4e7"] { stroke:var(--theme-muted); }
 
 /* Transparent mode keeps controls visible and clickable with transparent backgrounds. */
 :root[data-appearance="2"] .phone-root { border-color: rgba(128,128,128,0.25); }
+:root[data-appearance="2"] .snow-canvas { opacity: 0 !important; pointer-events: none !important; }
+:root[data-appearance="2"] .bottom-nav { box-shadow: none !important; }
 /* keep status-bar, bottom-nav, header-box, app-label, toast-box visible & clickable */
 :root[data-appearance="2"] :is(.home-search-bar,.url-bar-container,.localai-input-bar,.local-msg-user,.local-msg-assistant,.pk-topbar,.pk-pane,.pk-pane-head,.pk-btn,.pk-mini-btn,.app-button,.appearance-button,.ghost-page :is(.editor-frame,textarea,button,.mode-btn,.eta)) { background:rgba(128,128,128,0.08)!important; border-color:rgba(128,128,128,0.28)!important; box-shadow:none!important; }
 :root[data-appearance="2"], :root[data-appearance="2"] body, :root[data-appearance="2"] :is(.phone-root,.status-bar,.header-box,.home-page,.bottom-nav,.web-page,.popup-modal-layer,.popup-modal-bar,.ghost-page,.ghost-scroll,.localai-page,.live-page,.pk-interim) { background:transparent!important; }
@@ -354,5 +356,10 @@ svg[stroke="#737373"], svg[stroke="#e4e4e7"] { stroke:var(--theme-muted); }
 .auth-btn:hover { background: #00aa33; }
 .auth-msg { font-size: 12px; font-style: italic; color: #ff3b30; text-align: center; min-height: 16px; }
 .auth-foot { font-size: 10px; color: #00aa44; text-align: center; margin-top: 8px; }
+
+.snow-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; contain: strict; z-index: 15; }
+.snow-toggle-btn { padding: 4px; color: var(--theme-muted); border-radius: 6px; transition: color 0.15s ease, background 0.15s ease; }
+.snow-toggle-btn:hover { background: var(--theme-raised); color: var(--theme-text); }
+.snow-toggle-btn[aria-pressed="true"] { color: #bae6fd; }
 
 #home[hidden], .bottom-nav[hidden] { display: none !important; }
