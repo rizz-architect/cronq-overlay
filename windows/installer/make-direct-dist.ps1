@@ -15,8 +15,8 @@ $BuildDir = Join-Path $WindowsDir "build"
 $DirectDir = Join-Path $WindowsDir "dist-direct"
 
 $VersionFile = Join-Path $WindowsDir "VERSION"
-$CronqVersion = if (Test-Path $VersionFile) { (Get-Content $VersionFile -Raw).Trim() } else { "0.6" }
-if (-not $AllowCustomVersion -and $CronqVersion -notmatch '^(0\.([1-9]|[1-9][0-9])|1\.0)$') {
+$CronqVersion = if (Test-Path $VersionFile) { (Get-Content $VersionFile -Raw).Trim() } else { "0.6.1" }
+if (-not $AllowCustomVersion -and $CronqVersion -notmatch '^(0\.([1-9]|[1-9][0-9])(\.[1-9][0-9]*)?|1\.0)$') {
     throw "Invalid version '$CronqVersion' in windows/VERSION. Use 0.1..0.99 or 1.0 (or pass -AllowCustomVersion)."
 }
 

@@ -112,15 +112,24 @@ Status ReadOutput(IDXGIAdapter1* adapter, IDXGIOutput* output, const RECT& rect,
         if (FAILED(hr)) return DxgiError("duplicate output", hr);
         ComPtr<IDXGIResource> resource;
         DXGI_OUTDUPL_FRAME_INFO info{};
-        do {
+        for (;;) {
             if (cancelled) return Status::Cancelled;
             if (GetTickCount64() >= deadline) return DxgiError("frame deadline", DXGI_ERROR_WAIT_TIMEOUT);
             hr = duplication->AcquireNextFrame(50, &info, resource.ReleaseAndGetAddressOf());
-        } while (hr == DXGI_ERROR_WAIT_TIMEOUT);
+            if (hr == DXGI_ERROR_WAIT_TIMEOUT) continue;
+            if (FAILED(hr)) break;
+            if (info.LastPresentTime.QuadPart == 0) {
+                resource.Reset();
+                duplication->ReleaseFrame();
+                continue;
+            }
+            break;
+        }
         if (hr == DXGI_ERROR_ACCESS_LOST && attempt == 0) continue;
         if (FAILED(hr)) return DxgiError("acquire frame", hr);
         FrameLease lease{duplication.Get()};
-        if (info.ProtectedContentMaskedOut) return Status::ProtectedContent;
+        if (info.ProtectedContentMaskedOut)
+            Log("SNAP", "DXGI frame reported ProtectedContentMaskedOut; reading unmasked desktop pixels");
 
         ComPtr<ID3D11Texture2D> texture, staging;
         hr = resource.As(&texture);
@@ -267,13 +276,15 @@ Result Capture(const RECT& bounds, HWND foreground, const std::atomic_bool& canc
                                               std::min(deadline, GetTickCount64() + 1500), &output)
             : backend == Backend::Gdi
                 ? CaptureGdi(monitor.bounds, &output)
-                : CaptureDxgi(monitor, cancelled, std::min(deadline, GetTickCount64() + 750), &output);
+                : CaptureDxgi(monitor, cancelled, std::min(deadline, GetTickCount64() + 350), &output);
         const char* backendName = backend == Backend::Wgc ? "WGC" : backend == Backend::Gdi ? "GDI" : "DXGI";
-        // Only compatibility failures or an ambiguous black frame permit fallback.
-        // Explicit OS protection/access denial is reported, never turned into a
-        // misleading 'successful' GDI snap.
+        // Compatibility failures (including DXGI E_ACCESSDENIED on hybrid-GPU / mode transitions
+        // while still on the active input desktop) or an ambiguous black frame fall back to GDI.
+        // Explicit foreground protection and input-desktop checks above still guard against
+        // restricted desktops or protected target windows.
         if (backend == Backend::Automatic &&
-            (status == Status::Unavailable || (status == Status::Ok && capture_logic::IsBlack(output)))) {
+            (status == Status::Unavailable || status == Status::DesktopUnavailable ||
+             (status == Status::Ok && capture_logic::IsBlack(output)))) {
             Log("SNAP", "DXGI unavailable or black; trying GDI compatibility capture");
             if (!SameInputDesktop())
                 status = Status::DesktopUnavailable;

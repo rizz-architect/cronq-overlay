@@ -59,5 +59,8 @@ int main() {
     CHECK(IsNewerRelease("0.10", "0.10|" + digest, "v0.99", digest));
     CHECK(IsNewerRelease("0.99", "0.99|" + digest, "v1.0", digest));
     CHECK(!IsNewerRelease("0.2", "", "0.1", digest));
+    CHECK(CompareVersions("0.6.1", "0.6") > 0);
+    CHECK(CompareVersions("0.7", "0.6.1") > 0);
+    CHECK(IsNewerRelease("0.6", "0.6|" + digest, "v0.6.1", digest));
     std::puts("update_logic_test: all checks passed");
 }
